@@ -1,109 +1,176 @@
+"""
+Enterprise RAG Platform — FastAPI application entry point.
+"""
 import os
 import uuid
 from pathlib import Path
+from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
+from fastapi import Depends
 
+from config import get_settings
+from database.crud import (
+    complete_document_ingest,
+    delete_document,
+    get_document_by_id,
+    get_or_create_collection_meta,
+    get_rag_stats,
+    list_collections_meta,
+    list_documents,
+    list_query_history,
+    save_query,
+    upsert_document,
+)
+from database.session import get_db, init_db
 from embeddings.embedder import embed_query, embed_texts
 from ingestion.chunker import chunk_text
 from ingestion.document_loader import load_pdf
-from models.schemas import (
-    CollectionInfo,
-    HealthResponse,
-    IngestResponse,
-    QueryRequest,
-    QueryResponse,
-    SourceChunk,
-)
-from rag.retriever import answer_local, answer_with_anthropic
+from ingestion.pipeline import run_ingestion_pipeline
+from middleware.logging_middleware import LoggingMiddleware
+from models.schemas import QueryRequest
+from rag.retriever import run_rag
 from vectorstore.chroma_store import (
     add_chunks,
     collection_stats,
+    get_client,
     list_collections,
     query_collection,
 )
 
 load_dotenv()
+settings = get_settings()
 
-UPLOAD_DIR = Path("uploads")
-UPLOAD_DIR.mkdir(exist_ok=True)
-MAX_SIZE = int(os.environ.get("MAX_UPLOAD_SIZE_MB", 50)) * 1024 * 1024
-CHUNK_SIZE = int(os.environ.get("CHUNK_SIZE", 500))
-CHUNK_OVERLAP = int(os.environ.get("CHUNK_OVERLAP", 50))
-TOP_K = int(os.environ.get("TOP_K_RESULTS", 5))
-
-app = FastAPI(title="Enterprise RAG Platform", version="1.0.0")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title=settings.app_name,
+    version=settings.app_version,
+    description=(
+        "Production-grade Retrieval-Augmented Generation platform. "
+        "Ingest PDFs, build a searchable knowledge base, and query it with AI-powered Q&A."
+    ),
+    openapi_tags=[
+        {"name": "Health", "description": "System health and statistics"},
+        {"name": "Ingestion", "description": "Document ingestion and management"},
+        {"name": "Query", "description": "RAG question answering"},
+        {"name": "Collections", "description": "Collection management"},
+        {"name": "History", "description": "Query history"},
+    ],
 )
+
+app.add_middleware(LoggingMiddleware)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 frontend_path = Path(__file__).parent.parent / "frontend"
 if frontend_path.exists():
     app.mount("/app", StaticFiles(directory=str(frontend_path), html=True), name="frontend")
 
 
-@app.get("/", include_in_schema=False)
-async def root():
-    return {"message": "Enterprise RAG Platform API", "docs": "/docs"}
+@app.on_event("startup")
+async def startup():
+    init_db()
+    Path(settings.upload_dir).mkdir(exist_ok=True)
 
 
-@app.get("/health", response_model=HealthResponse)
-async def health():
-    cols = list_collections()
-    return HealthResponse(
-        status="ok",
-        version="1.0.0",
-        features={
+@app.get("/", tags=["Health"])
+def root():
+    return {"message": settings.app_name, "version": settings.app_version, "docs": "/docs", "ui": "/app"}
+
+
+@app.get("/health", tags=["Health"])
+def health(db: Session = Depends(get_db)):
+    stats = get_rag_stats(db)
+    return {
+        "status": "ok",
+        "version": settings.app_version,
+        "features": {
             "pdf_ingestion": True,
             "local_embeddings": True,
-            "anthropic_rag": bool(os.environ.get("ANTHROPIC_API_KEY")),
-            "collections": cols,
+            "anthropic_rag": bool(settings.anthropic_api_key),
+            "reranking": True,
+            "query_history": True,
+            "multi_collection": True,
+            "chunking_strategies": ["fixed", "sentence", "paragraph"],
         },
-    )
+        "usage": stats,
+    }
 
 
-@app.post("/ingest", response_model=IngestResponse)
+@app.get("/stats", tags=["Health"])
+def stats(db: Session = Depends(get_db)):
+    return get_rag_stats(db)
+
+
+# --- Ingestion ---
+
+@app.post("/ingest", tags=["Ingestion"])
 async def ingest_document(
     file: UploadFile = File(...),
     collection: str = Query("default"),
+    chunking_strategy: str = Query("fixed"),
+    db: Session = Depends(get_db),
 ):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported")
+    content = await file.read()
+    if len(content) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail=f"File exceeds {settings.max_upload_size_mb}MB limit")
 
-    tmp_path = UPLOAD_DIR / f"{uuid.uuid4()}.pdf"
+    tmp = Path(settings.upload_dir) / f"{uuid.uuid4()}.pdf"
     try:
-        content = await file.read()
-        if len(content) > MAX_SIZE:
-            raise HTTPException(status_code=413, detail="File too large")
-        tmp_path.write_bytes(content)
-
-        pages = load_pdf(str(tmp_path))
-        if not pages:
-            raise HTTPException(status_code=422, detail="No extractable text found in PDF")
-
-        chunks = chunk_text(pages, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP)
-        embeddings = embed_texts([c["text"] for c in chunks])
-        count = add_chunks(chunks, embeddings, collection_name=collection)
+        tmp.write_bytes(content)
+        result = run_ingestion_pipeline(
+            db, str(tmp), file.filename, len(content),
+            collection_name=collection,
+            chunking_strategy=chunking_strategy,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     finally:
-        tmp_path.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
 
-    return IngestResponse(
-        document_id=str(uuid.uuid4()),
-        filename=file.filename,
-        chunk_count=count,
-        message=f"Ingested {count} chunks into collection '{collection}'",
-    )
+    return result
 
 
-@app.post("/query", response_model=QueryResponse)
-async def query(req: QueryRequest):
+@app.get("/documents", tags=["Ingestion"])
+def list_docs(
+    collection: Optional[str] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    docs, total = list_documents(db, collection_name=collection, skip=skip, limit=limit)
+    return {
+        "total": total, "skip": skip, "limit": limit,
+        "items": [
+            {
+                "document_id": d.document_id,
+                "filename": d.filename,
+                "collection": d.collection_name,
+                "page_count": d.page_count,
+                "chunk_count": d.chunk_count,
+                "status": d.status,
+                "created_at": d.created_at,
+            }
+            for d in docs
+        ],
+    }
+
+
+@app.delete("/documents/{document_id}", tags=["Ingestion"])
+def delete_doc(document_id: str, db: Session = Depends(get_db)):
+    if not delete_document(db, document_id):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"message": f"Document {document_id} deleted from registry"}
+
+
+# --- Query ---
+
+@app.post("/query", tags=["Query"])
+def query_rag(req: QueryRequest, db: Session = Depends(get_db)):
     if not req.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty")
 
@@ -111,44 +178,88 @@ async def query(req: QueryRequest):
     chunks = query_collection(query_emb, top_k=req.top_k, collection_name=req.collection)
 
     if not chunks:
-        return QueryResponse(
-            answer="No documents found in the knowledge base. Please ingest some documents first.",
-            sources=[],
-            model_used="none",
-        )
+        return {
+            "answer": "No documents found in the knowledge base. Please ingest documents first.",
+            "sources": [],
+            "model_used": "none",
+            "processing_time_ms": 0,
+        }
 
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        try:
-            answer, model = answer_with_anthropic(req.question, chunks)
-        except Exception as exc:
-            answer, model = answer_local(req.question, chunks)
-            model = f"local-fallback (AI error: {type(exc).__name__})"
-    else:
-        answer, model = answer_local(req.question, chunks)
+    result = run_rag(
+        req.question, chunks,
+        template=getattr(req, "template", "default"),
+        rerank=True,
+    )
 
-    sources = [SourceChunk(**c) for c in chunks]
-    return QueryResponse(answer=answer, sources=sources, model_used=model)
+    save_query(
+        db,
+        question=req.question,
+        answer=result["answer"],
+        collection_name=req.collection,
+        model_used=result["model_used"],
+        top_k=req.top_k,
+        source_count=len(result["chunks"]),
+        relevance_scores=[c.get("score", 0) for c in result["chunks"]],
+        processing_time_ms=result["processing_time_ms"],
+    )
+
+    return {
+        "answer": result["answer"],
+        "sources": result["chunks"],
+        "model_used": result["model_used"],
+        "processing_time_ms": result["processing_time_ms"],
+    }
 
 
-@app.get("/collections", response_model=list[CollectionInfo])
-async def get_collections():
-    cols = list_collections()
-    result = []
-    for name in cols:
-        stats = collection_stats(name)
-        result.append(CollectionInfo(
-            name=name,
-            document_count=0,
-            chunk_count=stats["chunk_count"],
-        ))
-    return result
+# --- Collections ---
+
+@app.get("/collections", tags=["Collections"])
+def get_collections(db: Session = Depends(get_db)):
+    cols = list_collections_meta(db)
+    return [
+        {
+            "name": c.name,
+            "description": c.description,
+            "document_count": c.document_count,
+            "chunk_count": c.total_chunks,
+            "created_at": c.created_at,
+        }
+        for c in cols
+    ]
 
 
-@app.delete("/collections/{name}")
-async def delete_collection(name: str):
-    from vectorstore.chroma_store import get_client
+@app.delete("/collections/{name}", tags=["Collections"])
+def delete_collection(name: str):
     try:
         get_client().delete_collection(name)
-        return {"message": f"Collection '{name}' deleted"}
+        return {"message": f"Collection '{name}' deleted from vector store"}
     except Exception as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# --- History ---
+
+@app.get("/history", tags=["History"])
+def query_history(
+    collection: Optional[str] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    items, total = list_query_history(db, collection_name=collection, skip=skip, limit=limit)
+    return {
+        "total": total, "skip": skip, "limit": limit,
+        "items": [
+            {
+                "id": q.id,
+                "question": q.question,
+                "answer": q.answer[:300] + "..." if q.answer and len(q.answer) > 300 else q.answer,
+                "collection": q.collection_name,
+                "model_used": q.model_used,
+                "source_count": q.source_count,
+                "processing_time_ms": q.processing_time_ms,
+                "created_at": q.created_at,
+            }
+            for q in items
+        ],
+    }
