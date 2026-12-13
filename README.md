@@ -1,72 +1,72 @@
 # Enterprise RAG Platform
 
-A production-ready Retrieval-Augmented Generation (RAG) system for querying your documents with AI.
+[![CI](https://github.com/YashSingh11042004/enterprise-rag-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/YashSingh11042004/enterprise-rag-platform/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![ChromaDB](https://img.shields.io/badge/ChromaDB-FF6446)
+![Claude](https://img.shields.io/badge/Claude-D97757?logo=anthropic&logoColor=white)
+
+A Retrieval-Augmented Generation (RAG) system for asking questions over your own PDFs and getting **answers with citations** back to the source pages.
 
 ## Features
+- **PDF ingestion** � upload, extract and chunk documents automatically
+- **Local embeddings** � `sentence-transformers` (`all-MiniLM-L6-v2`), no API key needed
+- **ChromaDB vector store** � persistent, multi-collection
+- **Reranking** � retrieved chunks are reranked before answer generation
+- **Cited answers** � every answer is grounded in retrieved chunks and shows its sources
+- **Claude optional** � falls back to retrieval-only answers when no API key is set
+- **Web UI** � drag-and-drop ingestion, live querying, source highlighting
 
-- **PDF Ingestion** — upload and chunk PDF documents automatically
-- **Local Embeddings** — sentence-transformers (`all-MiniLM-L6-v2`), no API key needed
-- **ChromaDB Vector Store** — persistent local vector database
-- **RAG Q&A with Citations** — answers sourced directly from your documents
-- **Anthropic Claude** — optional AI-powered answers (falls back to retrieval-only without key)
-- **Multi-collection** — organize documents into named collections
-- **Professional Web UI** — drag-and-drop ingestion, real-time query, source highlighting
+## Architecture
+```mermaid
+flowchart LR
+    subgraph Ingestion
+      P[PDF] --> X[Text extraction] --> C[Chunking] --> E[Embeddings] --> V[(ChromaDB)]
+    end
+    subgraph Query
+      Q[Question] --> QE[Embed] --> S[Vector search] --> R[Rerank] --> LLM[Claude] --> A[Answer + citations]
+    end
+    V --> S
+```
 
-## Quick Start
+## Polyglot components
+| Component | Language | Purpose |
+|---|---|---|
+| `backend/` | Python (FastAPI) | Ingestion, retrieval, reranking, REST API |
+| `go/gateway/` | Go | Reverse proxy with per-IP rate limiting, LRU response cache and circuit breaker |
+| `rust/chunk_engine/` | Rust | Fast chunking and BM25 / hybrid BM25+semantic ranking CLI |
+| `typescript/` | TypeScript | Typed API client |
 
+## Quick start
 ```bash
 cd backend
 pip install -r requirements.txt
 cp ../.env.example ../.env   # optional: add ANTHROPIC_API_KEY for AI answers
 uvicorn main:app --reload
 ```
+Open http://localhost:8000/app, upload PDFs, then ask questions. API docs at http://localhost:8000/docs.
 
-Open http://localhost:8000/app — upload PDFs, then ask questions.
-
-## How It Works
-
-```
-PDF → Text Extraction → Chunking → Embeddings → ChromaDB
-                                                      ↓
-Question → Embed → Vector Search → Top-K Chunks → Claude → Answer + Sources
-```
-
-## API Endpoints
-
+## API
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/health` | System status |
 | POST | `/ingest?collection=name` | Ingest a PDF |
 | POST | `/query` | RAG question answering |
-| GET | `/collections` | List all collections |
+| GET | `/collections` | List collections |
 | DELETE | `/collections/{name}` | Delete a collection |
 
-## Project Structure
-
-```
-enterprise-rag-platform/
-├── backend/
-│   ├── main.py
-│   ├── requirements.txt
-│   ├── ingestion/
-│   │   ├── document_loader.py  # PDF → pages
-│   │   └── chunker.py          # pages → chunks
-│   ├── embeddings/
-│   │   └── embedder.py         # sentence-transformers
-│   ├── vectorstore/
-│   │   └── chroma_store.py     # ChromaDB CRUD
-│   └── rag/
-│       └── retriever.py        # answer generation
-├── frontend/
-│   └── index.html
-├── tests/
-│   └── test_api.py
-├── .env.example
-└── .gitignore
-```
-
-## Running Tests
-
+## Tests
 ```bash
-cd backend && pytest ../tests/
+pip install pytest
+pytest -q tests/test_chunker.py
 ```
+CI runs the chunker unit tests on every push and pull request.
+
+## Roadmap
+- [ ] Retrieval evaluation harness (hit-rate / MRR on a labelled question set)
+- [ ] Hybrid search wired end to end through the Rust BM25 engine
+- [ ] OCR for scanned PDFs
+
+## License
+[MIT](LICENSE)
