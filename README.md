@@ -10,13 +10,13 @@
 A Retrieval-Augmented Generation (RAG) system for asking questions over your own PDFs and getting **answers with citations** back to the source pages.
 
 ## Features
-- **PDF ingestion** — upload, extract and chunk documents automatically
-- **Local embeddings** — `sentence-transformers` (`all-MiniLM-L6-v2`), no API key needed
-- **ChromaDB vector store** — persistent, multi-collection
-- **Reranking** — retrieved chunks are reranked before answer generation
-- **Cited answers** — every answer is grounded in retrieved chunks and shows its sources
-- **Claude optional** — falls back to retrieval-only answers when no API key is set
-- **Web UI** — drag-and-drop ingestion, live querying, source highlighting
+- **PDF ingestion** â€” upload, extract and chunk documents automatically
+- **Local embeddings** â€” `sentence-transformers` (`all-MiniLM-L6-v2`), no API key needed
+- **ChromaDB vector store** â€” persistent, multi-collection
+- **Reranking** â€” retrieved chunks are reranked before answer generation
+- **Cited answers** â€” every answer is grounded in retrieved chunks and shows its sources
+- **Claude optional** â€” falls back to retrieval-only answers when no API key is set
+- **Web UI** â€” drag-and-drop ingestion, live querying, source highlighting
 
 ## Architecture
 ```mermaid
