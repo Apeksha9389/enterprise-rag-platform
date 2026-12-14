@@ -20,6 +20,9 @@ node_modules/
 chroma_db/
 data/
 
+# Uploaded documents (created by the app at runtime)
+uploads/
+
 # IDE
 .vscode/
 .idea/

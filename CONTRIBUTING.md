@@ -107,7 +107,7 @@ We use short [Conventional Commits](https://www.conventionalcommits.org/) prefix
 4. Link the issue it resolves (for example `Closes #12`).
 5. A maintainer will review the change. Please respond to review comments, and expect a few rounds for larger changes.
 
-CI runs `pytest -q tests/test_chunker.py` on every push and pull request. Your pull request should pass before review.
+CI runs `pytest -q tests/test_chunker.py` on pushes to `main` and on every pull request. Your pull request should pass before review.
 
 ### What makes a pull request acceptable
 
