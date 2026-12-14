@@ -30,6 +30,19 @@ uvicorn main:app --reload
 
 The app serves the UI at http://localhost:8000/app and the API docs at http://localhost:8000/docs.
 
+### Environment variables
+
+Copy `.env.example` to `.env` (from `backend/`: `cp ../.env.example ../.env`) and adjust as needed. Never commit `.env` or a real API key.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | empty | Enables Claude-generated answers. Without it, the app returns retrieval-only answers. |
+| `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Local sentence-transformers model. No key needed. |
+| `CHROMA_DIR` | `chroma_db` | Where ChromaDB stores its data. |
+| `MAX_UPLOAD_SIZE_MB` | `50` | Maximum PDF upload size. |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `500` / `50` | Chunking window and overlap, in words. |
+| `TOP_K_RESULTS` | `5` | Documented, but not yet wired up. See [#16](https://github.com/YashSingh11042004/enterprise-rag-platform/issues/16). |
+
 ## Running the tests
 
 Tests live in `tests/`.
@@ -58,8 +71,23 @@ Please make sure `tests/test_chunker.py` passes before you open a pull request. 
 ## Code style
 
 - Python: follow the existing style in `backend/`. Keep functions small, add type hints to public functions, and prefer explicit errors (`ValueError`) over silently changing behaviour on bad input.
+- No formatter or linter is configured yet. Adding one is welcome; please propose it in an issue first.
 - Keep changes focused. One logical change per pull request.
 - Do not commit `.env` files, API keys, uploaded PDFs or generated databases. `.gitignore` covers the usual cases; check `git status` before committing.
+
+## Branch naming
+
+Create branches from an up-to-date `main` and use a prefix that matches the change:
+
+| Prefix | Use for | Example |
+|---|---|---|
+| `feature/` | New behaviour | `feature/paragraph-chunk-tests` |
+| `fix/` | Bug fixes | `fix/reranker-substring-match` |
+| `docs/` | Documentation only | `docs/contributing-guide` |
+| `test/` | Tests only | `test/chunker-paragraph` |
+| `chore/` | Build, CI, or housekeeping | `chore/gitignore-node-modules` |
+
+Use lowercase words separated by hyphens.
 
 ## Commit messages
 
@@ -80,6 +108,17 @@ We use short [Conventional Commits](https://www.conventionalcommits.org/) prefix
 5. A maintainer will review the change. Please respond to review comments, and expect a few rounds for larger changes.
 
 CI runs `pytest -q tests/test_chunker.py` on every push and pull request. Your pull request should pass before review.
+
+### What makes a pull request acceptable
+
+- **One logical change.** Unrelated changes belong in separate pull requests.
+- **Linked to an issue** that was discussed, or labelled `good first issue` or `help wanted`.
+- **Tested.** New behaviour has a test. A bug fix includes a test that fails before the fix.
+- **Existing tests pass.** At minimum `pytest -q tests/test_chunker.py`. Run the full suite if the API changed.
+- **Documented** when behaviour, configuration, or setup changes.
+- **No secrets or generated files.** No `.env`, API keys, `node_modules/`, `chroma_db/`, or uploaded PDFs.
+- **No new dependency** without a clear justification in the description.
+- **No drive-by reformatting** of code the change does not otherwise touch.
 
 ## Reporting security issues
 

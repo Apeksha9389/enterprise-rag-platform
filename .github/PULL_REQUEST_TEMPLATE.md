@@ -25,4 +25,4 @@ Paste the relevant output here.
 - [ ] The change is focused on one topic
 - [ ] New behaviour has a test, or the reason for no test is explained above
 - [ ] Documentation (README or CONTRIBUTING) is updated where needed
-- [ ] No API keys, `.env` files, uploaded PDFs or generated databases are included
+- [ ] No API keys, `.env` files, uploaded PDFs, `node_modules/` or generated databases are included
