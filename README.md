@@ -68,5 +68,15 @@ CI runs the chunker unit tests on every push and pull request.
 - [ ] Hybrid search wired end to end through the Rust BM25 engine
 - [ ] OCR for scanned PDFs
 
+## Contributing
+
+Contributions are welcome. Start with the [contributing guide](CONTRIBUTING.md), which covers local setup, running the tests and the pull request process.
+
+- Browse [`good first issue`](https://github.com/YashSingh11042004/enterprise-rag-platform/labels/good%20first%20issue) for small, well-scoped tasks.
+- Browse [`help wanted`](https://github.com/YashSingh11042004/enterprise-rag-platform/labels/help%20wanted) for larger items, such as the roadmap above.
+- Ask questions or share ideas in [Discussions](https://github.com/YashSingh11042004/enterprise-rag-platform/discussions).
+
+Please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 [MIT](LICENSE)
