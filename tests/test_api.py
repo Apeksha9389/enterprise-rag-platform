@@ -12,10 +12,15 @@ os.environ.setdefault("CHROMA_DIR", "/tmp/test_chroma_rag")
 
 from main import app
 
-client = TestClient(app)
+
+@pytest.fixture(scope="module")
+def client():
+    # Entering the context runs the app's startup hook, which creates the DB tables.
+    with TestClient(app) as c:
+        yield c
 
 
-def test_health():
+def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
     d = r.json()
@@ -23,12 +28,12 @@ def test_health():
     assert "features" in d
 
 
-def test_ingest_no_file():
+def test_ingest_no_file(client):
     r = client.post("/ingest")
     assert r.status_code == 422
 
 
-def test_ingest_wrong_type():
+def test_ingest_wrong_type(client):
     r = client.post(
         "/ingest",
         files={"file": ("test.txt", io.BytesIO(b"hello"), "text/plain")},
@@ -36,12 +41,12 @@ def test_ingest_wrong_type():
     assert r.status_code == 400
 
 
-def test_query_empty_question():
+def test_query_empty_question(client):
     r = client.post("/query", json={"question": "", "collection": "default"})
     assert r.status_code == 400
 
 
-def test_query_no_documents():
+def test_query_no_documents(client):
     r = client.post("/query", json={"question": "What is this?", "collection": "nonexistent_test_col"})
     assert r.status_code == 200
     d = r.json()
@@ -49,7 +54,7 @@ def test_query_no_documents():
     assert "sources" in d
 
 
-def test_get_collections():
+def test_get_collections(client):
     r = client.get("/collections")
     assert r.status_code == 200
     assert isinstance(r.json(), list)
