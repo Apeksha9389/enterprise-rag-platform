@@ -16,4 +16,4 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install pytest==8.2.0
-      - run: pytest -q tests/test_chunker.py
+      - run: pytest -q tests/test_chunker.py tests/test_reranker.py
