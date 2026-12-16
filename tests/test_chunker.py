@@ -2,6 +2,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 from ingestion.chunker import chunk_fixed, chunk_paragraph, chunk_sentence, chunk_text
@@ -68,11 +70,11 @@ def test_paragraph_drops_short_paragraphs_and_keeps_exact_minimum():
 
 
 def test_paragraph_at_max_words_is_kept_whole():
-    text = " ".join(f"w{i}" for i in range(20))
-    chunks = chunk_paragraph(para_pages(text), min_words=5, max_words=20)
+    text = " ".join(f"w{i}" for i in range(60))
+    chunks = chunk_paragraph(para_pages(text), min_words=5, max_words=60)
     assert len(chunks) == 1
     assert chunks[0]["text"] == text
-    assert chunks[0]["word_count"] == 20
+    assert chunks[0]["word_count"] == 60
     assert chunks[0]["chunk_strategy"] == "paragraph"
 
 
@@ -84,6 +86,15 @@ def test_oversized_paragraph_is_split_into_chunks_within_max_words():
     assert all(c["page"] == 1 and c["source"] == "doc.pdf" for c in chunks)
     assert chunks[0]["text"].split()[0] == "w0"
     assert chunks[-1]["text"].split()[-1] == "w149"
+
+
+def test_paragraph_rejects_max_words_not_above_overlap():
+    # Used to hang forever when splitting an oversized paragraph; must now fail fast.
+    text = " ".join(f"w{i}" for i in range(30))
+    with pytest.raises(ValueError, match="max_words must be greater than 50"):
+        chunk_paragraph(para_pages(text), min_words=5, max_words=20)
+    with pytest.raises(ValueError, match="max_words must be greater than 50"):
+        chunk_paragraph(para_pages(text), min_words=5, max_words=50)
 
 
 def test_chunk_text_defaults_to_fixed_strategy():
