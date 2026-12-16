@@ -1,6 +1,9 @@
 """Advanced text chunking with multiple strategies."""
 from typing import Any
 
+# Word overlap between consecutive pieces of an oversized paragraph.
+OVERSIZED_OVERLAP = 50
+
 
 def chunk_fixed(
     pages: list[dict[str, Any]],
@@ -67,6 +70,12 @@ def chunk_paragraph(
     max_words: int = 600,
 ) -> list[dict[str, Any]]:
     """Paragraph-based chunking, splits oversized paragraphs."""
+    # chunk_fixed advances by max_words - overlap; it never terminates unless that step is positive.
+    if max_words <= OVERSIZED_OVERLAP:
+        raise ValueError(
+            f"max_words must be greater than {OVERSIZED_OVERLAP} (the overlap used "
+            f"when splitting oversized paragraphs), got {max_words}"
+        )
     chunks = []
     for page_data in pages:
         paragraphs = [p.strip() for p in page_data["text"].split("\n\n") if p.strip()]
@@ -85,7 +94,7 @@ def chunk_paragraph(
             else:
                 # Split oversized paragraph with fixed chunking
                 sub_pages = [{"text": para, "page": page_data["page"], "source": page_data["source"]}]
-                chunks.extend(chunk_fixed(sub_pages, chunk_size=max_words, overlap=50, min_words=min_words))
+                chunks.extend(chunk_fixed(sub_pages, chunk_size=max_words, overlap=OVERSIZED_OVERLAP, min_words=min_words))
     return chunks
 
 
