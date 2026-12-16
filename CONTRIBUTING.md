@@ -50,15 +50,17 @@ Tests live in `tests/`.
 ```bash
 pip install pytest==8.2.0
 
-# Chunker unit tests: pure Python, no ML dependencies. This is what CI runs.
-pytest -q tests/test_chunker.py
+# Chunker and reranker unit tests: pure Python, no ML dependencies.
+# CI runs these in the `test` job.
+pytest -q tests/test_chunker.py tests/test_reranker.py
 
 # API tests: need the full backend requirements installed.
-# These are not run in CI yet (see the open issues for details).
+# CI runs these in the `api-tests` job, against backend/requirements.txt.
+pip install -r backend/requirements.txt
 pytest -q tests/test_api.py
 ```
 
-Please make sure `tests/test_chunker.py` passes before you open a pull request. If you change behaviour in the backend, add or update a test for it.
+Please make sure `tests/test_chunker.py` and `tests/test_reranker.py` pass before you open a pull request. If you change the API, also run `tests/test_api.py`. If you change behaviour in the backend, add or update a test for it.
 
 ### Other components
 
@@ -107,14 +109,19 @@ We use short [Conventional Commits](https://www.conventionalcommits.org/) prefix
 4. Link the issue it resolves (for example `Closes #12`).
 5. A maintainer will review the change. Please respond to review comments, and expect a few rounds for larger changes.
 
-CI runs `pytest -q tests/test_chunker.py` on pushes to `main` and on every pull request. Your pull request should pass before review.
+CI has two jobs, and both run on pushes to `main` and on every pull request:
+
+- `test` runs `pytest -q tests/test_chunker.py tests/test_reranker.py`. It is fast and needs no ML dependencies.
+- `api-tests` installs `backend/requirements.txt` and runs `pytest -q tests/test_api.py`. It is slower because it installs the ML dependencies.
+
+Your pull request should pass both jobs before review.
 
 ### What makes a pull request acceptable
 
 - **One logical change.** Unrelated changes belong in separate pull requests.
 - **Linked to an issue** that was discussed, or labelled `good first issue` or `help wanted`.
 - **Tested.** New behaviour has a test. A bug fix includes a test that fails before the fix.
-- **Existing tests pass.** At minimum `pytest -q tests/test_chunker.py`. Run the full suite if the API changed.
+- **Existing tests pass.** At minimum `pytest -q tests/test_chunker.py tests/test_reranker.py`. Run `tests/test_api.py` too if the API changed.
 - **Documented** when behaviour, configuration, or setup changes.
 - **No secrets or generated files.** No `.env`, API keys, `node_modules/`, `chroma_db/`, or uploaded PDFs.
 - **No new dependency** without a clear justification in the description.
