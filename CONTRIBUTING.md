@@ -41,7 +41,8 @@ Copy `.env.example` to `.env` (from `backend/`: `cp ../.env.example ../.env`) an
 | `CHROMA_DIR` | `chroma_db` | Where ChromaDB stores its data. |
 | `MAX_UPLOAD_SIZE_MB` | `50` | Maximum PDF upload size. |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `500` / `50` | Chunking window and overlap, in words. |
-| `TOP_K_RESULTS` | `5` | Documented, but not yet wired up. See [#16](https://github.com/YashSingh11042004/enterprise-rag-platform/issues/16). |
+| `TOP_K_RESULTS` | `5` | Number of passages returned by a query when the request does not set `top_k`. |
+| `DEFAULT_COLLECTION` | `default` | Collection searched when a query does not name one. |
 
 ## Running the tests
 
@@ -57,10 +58,10 @@ pytest -q tests/test_chunker.py tests/test_reranker.py
 # API tests: need the full backend requirements installed.
 # CI runs these in the `api-tests` job, against backend/requirements.txt.
 pip install -r backend/requirements.txt
-pytest -q tests/test_api.py
+pytest -q tests/test_api.py tests/test_settings.py
 ```
 
-Please make sure `tests/test_chunker.py` and `tests/test_reranker.py` pass before you open a pull request. If you change the API, also run `tests/test_api.py`. If you change behaviour in the backend, add or update a test for it.
+Please make sure `tests/test_chunker.py` and `tests/test_reranker.py` pass before you open a pull request. If you change the API or the settings, also run `tests/test_api.py` and `tests/test_settings.py`. If you change behaviour in the backend, add or update a test for it.
 
 ### Other components
 

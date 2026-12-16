@@ -27,4 +27,4 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r backend/requirements.txt
-      - run: pytest -q tests/test_api.py
+      - run: pytest -q tests/test_api.py tests/test_settings.py
