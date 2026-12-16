@@ -88,13 +88,35 @@ def test_oversized_paragraph_is_split_into_chunks_within_max_words():
     assert chunks[-1]["text"].split()[-1] == "w149"
 
 
-def test_paragraph_rejects_max_words_not_above_overlap():
-    # Used to hang forever when splitting an oversized paragraph; must now fail fast.
+def test_paragraph_oversized_with_small_max_words_terminates():
+    # Used to hang: the hardcoded overlap of 50 was not smaller than max_words=40.
+    text = " ".join(f"w{i}" for i in range(60))
+    chunks = chunk_paragraph(para_pages(text), min_words=5, max_words=40)
+    assert chunks
+    assert all(c["word_count"] <= 40 for c in chunks)
+    assert chunks[-1]["text"].split()[-1] == "w59"
+
+
+def test_paragraph_rejects_max_words_below_one():
     text = " ".join(f"w{i}" for i in range(30))
-    with pytest.raises(ValueError, match="max_words must be greater than 50"):
-        chunk_paragraph(para_pages(text), min_words=5, max_words=20)
-    with pytest.raises(ValueError, match="max_words must be greater than 50"):
-        chunk_paragraph(para_pages(text), min_words=5, max_words=50)
+    with pytest.raises(ValueError, match="max_words must be at least 1"):
+        chunk_paragraph(para_pages(text), min_words=5, max_words=0)
+
+
+def test_fixed_rejects_overlap_not_smaller_than_chunk_size():
+    # Used to hang forever; the window never advanced.
+    with pytest.raises(ValueError, match="smaller than chunk_size"):
+        chunk_fixed(pages(200), chunk_size=50, overlap=50, min_words=1)
+    with pytest.raises(ValueError, match="smaller than chunk_size"):
+        chunk_fixed(pages(200), chunk_size=50, overlap=60, min_words=1)
+
+
+def test_sentence_rejects_overlap_not_smaller_than_window():
+    # Used to hang forever; the window never advanced.
+    text = " ".join(f"This is sentence {i}." for i in range(30))
+    with pytest.raises(ValueError, match="smaller than sentences_per_chunk"):
+        chunk_sentence([{**PAGE, "text": text}], sentences_per_chunk=3,
+                       overlap_sentences=3, min_words=1)
 
 
 def test_chunk_text_defaults_to_fixed_strategy():
