@@ -64,7 +64,7 @@ pytest -q tests/test_chunker.py
 CI runs the chunker unit tests on every push and pull request.
 
 ## Roadmap
-- [ ] Retrieval evaluation harness (hit-rate / MRR on a labelled question set)
+- [x] Retrieval evaluation harness (hit-rate / MRR on a labelled question set)
 - [ ] Hybrid search wired end to end through the Rust BM25 engine
 - [ ] OCR for scanned PDFs
 

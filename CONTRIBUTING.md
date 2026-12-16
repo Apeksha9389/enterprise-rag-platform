@@ -51,9 +51,9 @@ Tests live in `tests/`.
 ```bash
 pip install pytest==8.2.0
 
-# Chunker and reranker unit tests: pure Python, no ML dependencies.
+# Chunker, reranker and eval metric unit tests: pure Python, no ML dependencies.
 # CI runs these in the `test` job.
-pytest -q tests/test_chunker.py tests/test_reranker.py
+pytest -q tests/test_chunker.py tests/test_reranker.py tests/test_eval_metrics.py
 
 # API tests: need the full backend requirements installed.
 # CI runs these in the `api-tests` job, against backend/requirements.txt.
@@ -61,7 +61,23 @@ pip install -r backend/requirements.txt
 pytest -q tests/test_api.py tests/test_settings.py
 ```
 
-Please make sure `tests/test_chunker.py` and `tests/test_reranker.py` pass before you open a pull request. If you change the API or the settings, also run `tests/test_api.py` and `tests/test_settings.py`. If you change behaviour in the backend, add or update a test for it.
+Please make sure `tests/test_chunker.py`, `tests/test_reranker.py` and `tests/test_eval_metrics.py` pass before you open a pull request. If you change the API or the settings, also run `tests/test_api.py` and `tests/test_settings.py`. If you change behaviour in the backend, add or update a test for it.
+
+### Retrieval evaluation
+
+`backend/eval/run_eval.py` reports hit-rate@k and MRR for each chunking strategy, so you can see whether a change to chunking or retrieval improves answers. It runs locally, uses the embedding model, and does not call the Anthropic API.
+
+```bash
+pip install -r backend/requirements.txt
+python backend/eval/run_eval.py --k 5
+```
+
+The labelled data is in `tests/fixtures/eval/`:
+
+- `docs/*.txt` are the documents. They are invented, so they contain no real data.
+- `questions.json` lists each question and an `expected` phrase. A retrieved chunk is relevant when it contains that phrase, ignoring case and whitespace.
+
+To add a question, write a sentence the answer depends on and copy a phrase from it into `expected`. The phrase must appear in exactly one document, or the question can't be scored fairly. Check this with a search before you commit.
 
 ### Other components
 
